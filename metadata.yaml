@@ -9,4 +9,9 @@ short_desc: 米游社游戏每日自动签到（扫码/Cookie 绑定）
 astrbot_version: ">=4.12"
 support_platforms:
   - aiocqhttp
-  - webchat
+  - qq_official
+  - qq_official_webhook
+  - telegram
+  - wecom_ai_bot
+  - lark
+  - dingtalk
