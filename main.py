@@ -6,7 +6,7 @@ astrbot_plugin_miyoqian
 基于 astrbot_plugin_mihoyo_signin 的功能主体（多账号绑定 / 扫码登录 / 每日自动签到 /
 状态查询 / 一键签到），对齐 astrbot_plugin_miyoushe_sign 在游戏签到上的优势：
 - DS 签名 salt 使用新版网页端 salt（G1ktdwFL4IyGkHuuWSmz0wUe9Db9scyK，DS v1）
-- 原神/绝区零请求头携带 x-rpc-signgame（hk4e / zzz），Origin/Referer 指向 act.mihoyo.com，
+- 原神/绝区零/星布谷地请求头携带 x-rpc-signgame（hk4e / zzz / hyg），Origin/Referer 指向 act.mihoyo.com，
   并带 x-rpc-channel: miyousheluodi，行为更贴近新版 App 签到
 - 同一游戏下账号的全部角色逐个签到（不再只签列表第一个角色）
 - 识别 1034 验证码码并单独提示；登录失效码覆盖 -100 / -101 / 10001 / 1008 / 10103 / 10104
@@ -22,7 +22,7 @@ astrbot_plugin_miyoqian
 - 「米游社 解绑 [全部]」解绑账号
 - 每日自动签到（时间可在 WebUI 配置）
 
-支持游戏：原神、崩坏：星穹铁道、崩坏3、绝区零、崩坏学园2、未定事件簿（国服）
+支持游戏：原神、崩坏：星穹铁道、崩坏3、绝区零、崩坏学园2、未定事件簿、星布谷地（国服）
 """
 
 import asyncio
@@ -50,8 +50,7 @@ from astrbot.api.star import Context, Star, StarTools
 # ============================================================
 
 # 游戏信息: game_biz -> (游戏名, act_id, API 根地址, 签到路径, 签名游戏标识)
-# act_id 为 2024 年 6 月后国服通用版本
-# signgame: 原神/绝区零的新版签到 API 需要 x-rpc-signgame 请求头（对齐 miyoushe_sign）
+# signgame 非空时发送 x-rpc-signgame，sign_params 为签到 POST 的查询参数。
 GAMES = {
     "hk4e_cn": {"name": "原神", "act_id": "e202311201442471",
                 "api": "https://api-takumi.mihoyo.com", "path": "luna", "signgame": "hk4e"},
@@ -65,7 +64,11 @@ GAMES = {
                "api": "https://api-takumi.mihoyo.com", "path": "luna", "signgame": None},
     "nxx_cn": {"name": "未定事件簿", "act_id": "e202202251749321",
                "api": "https://api-takumi.mihoyo.com", "path": "luna", "signgame": None},
+    "hyg_cn": {"name": "星布谷地", "act_id": "e202611241658231",
+               "api": "https://api-takumi.mihoyo.com", "path": "luna/hyg", "signgame": "hyg",
+               "sign_params": {"lang": "zh-cn"}},
 }
+SUPPORTED_GAMES = "、".join(game["name"] for game in GAMES.values())
 
 # 游戏别名 -> game_biz
 GAME_ALIASES = {
@@ -76,6 +79,8 @@ GAME_ALIASES = {
     "绝区零": "nap_cn", "zzz": "nap_cn", "nap": "nap_cn",
     "崩坏学园2": "bh2_cn", "崩坏2": "bh2_cn", "崩2": "bh2_cn", "honkai2": "bh2_cn", "bh2": "bh2_cn",
     "未定事件簿": "nxx_cn", "未定": "nxx_cn", "themis": "nxx_cn", "nxx": "nxx_cn",
+    "星布谷地": "hyg_cn", "星布谷": "hyg_cn", "布谷地": "hyg_cn", "布谷": "hyg_cn",
+    "xbgd": "hyg_cn", "hyg": "hyg_cn", "planet": "hyg_cn",
 }
 
 PASSPORT_API = "https://passport-api.miyoushe.com"
@@ -325,7 +330,7 @@ class MihoyoSigninPlugin(Star):
         game_biz 非空时按游戏签到请求处理（对齐 miyoushe_sign）：
         - Origin/Referer 指向 act.mihoyo.com
         - 带 x-rpc-channel: miyousheluodi
-        - 原神/绝区零额外携带 x-rpc-signgame（hk4e / zzz）
+        - 按游戏配置携带 x-rpc-signgame
         否则（绑定查询 / 通行证 token 接口）使用 webstatic 头。
         """
         ver = str(self.config.get("app_version", "2.109.0"))
@@ -536,6 +541,7 @@ class MihoyoSigninPlugin(Star):
             try:
                 j2 = await self._request(
                     "POST", sign_url, cookie=cookie,
+                    params=g.get("sign_params"),
                     body={"act_id": g["act_id"], "region": region, "uid": game_uid},
                     game_biz=game_biz)
             except Exception as e:
@@ -945,18 +951,17 @@ class MihoyoSigninPlugin(Star):
             "   （浏览器登录 user.mihoyo.com 后 F12 → Console 输入 document.cookie 复制）\n"
             "——————————————\n"
             "📌 常用指令：\n"
-            "· 签到 —— 一键签到当前账号的全部游戏（含全部角色）\n"
+            "· 签到 —— 一键签到当前账号已启用的游戏（含全部角色）\n"
             "· 米游社 扫码 —— 扫码登录自动绑定\n"
             "· 米游社 绑定 <cookie> —— 绑定 Cookie\n"
-            "· 米游社 签到 [游戏] —— 指定游戏签到（原神/崩铁/崩坏3/绝区零/崩坏2/未定）\n"
+            "· 米游社 签到 [游戏] —— 指定游戏签到，如「米游社 签到 星布谷地」\n"
             "· 米游社 查询 [游戏] —— 查询本月签到状态（含全部角色）\n"
             "· 米游社 我的 —— 查看所有绑定账号\n"
             "· 米游社 切换 <序号> —— 多账号时切换默认账号\n"
             "· 米游社 解绑 [全部] —— 解绑当前账号/全部账号\n"
             "——————————————\n"
-            "支持游戏：原神 / 崩坏：星穹铁道 / 崩坏3 / 绝区零 / 崩坏学园2 / 未定事件簿\n"
-            "每日 {time} 自动签到（所有账号），结果自动推送~".format(
-                time=str(self.config.get("sign_time", "00:10")))
+            f"支持游戏：{SUPPORTED_GAMES}\n"
+            f"每日 {self.config.get('sign_time', '00:10')} 自动签到（所有账号），结果自动推送~"
         )
         event.stop_event()
 
@@ -1072,7 +1077,7 @@ class MihoyoSigninPlugin(Star):
         game = self._parse_game_from_msg(event.message_str, "签到")
         games = self._resolve_games(game)
         if not games:
-            yield event.plain_result(f"未识别的游戏：{game}（支持：原神、崩铁、崩坏3、绝区零、崩坏2、未定）")
+            yield event.plain_result(f"未识别的游戏：{game}（支持：{SUPPORTED_GAMES}）")
             event.stop_event()
             return
         lines = []
