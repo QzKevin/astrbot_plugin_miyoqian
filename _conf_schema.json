@@ -33,6 +33,11 @@
         "type": "bool",
         "default": true
       },
+      "hyg_cn": {
+        "description": "星布谷地",
+        "type": "bool",
+        "default": true
+      },
       "bh2_cn": {
         "description": "崩坏学园2",
         "type": "bool",
@@ -76,6 +81,11 @@
       },
       "nap_cn": {
         "description": "绝区零 act_id（留空使用默认）",
+        "type": "string",
+        "default": ""
+      },
+      "hyg_cn": {
+        "description": "星布谷地 act_id（留空使用默认）",
         "type": "string",
         "default": ""
       },
